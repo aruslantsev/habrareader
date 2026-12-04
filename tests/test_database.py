@@ -140,3 +140,35 @@ async def test_existing_tag_is_reused():
         assert result.scalar_one().id is not None
 
     await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_lone_surrogates_are_sanitized():
+    engine = create_database_engine("sqlite+aiosqlite:///:memory:")
+    await initialize_database(engine)
+    factory = create_session_factory(engine)
+
+    article = Article(
+        id=323,
+        title="valid \ud800 title",
+        text_html="valid \ud800 text",
+    )
+    article.tags = [Tag(title_html="tag \ud800 value")]
+
+    async with factory() as session:
+        from habrareader.download.database_helpers import save_download
+
+        await save_download(session, article)
+
+    async with factory() as session:
+        stored = await session.get(Article, 323)
+        assert stored is not None
+        assert stored.title == "valid ? title"
+        assert stored.text_html == "valid ? text"
+
+        result = await session.execute(
+            select(Tag).where(Tag.title_html == "tag ? value")
+        )
+        assert result.scalar_one_or_none() is not None
+
+    await engine.dispose()
