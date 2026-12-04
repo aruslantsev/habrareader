@@ -68,7 +68,12 @@ async def save_download(
     merged = await session.merge(article)
 
     merged_tags = []
+    seen_titles = set()
     for tag in source_tags:
+        if tag.title_html in seen_titles:
+            continue
+        seen_titles.add(tag.title_html)
+
         result = await session.execute(
             select(Tag).where(Tag.title_html == tag.title_html)
         )

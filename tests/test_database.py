@@ -13,6 +13,7 @@ from habrareader.data.model import (
     ArticleState,
     CommentContents,
     Tag,
+    article_tag_table,
 )
 
 
@@ -170,5 +171,35 @@ async def test_lone_surrogates_are_sanitized():
             select(Tag).where(Tag.title_html == "tag ? value")
         )
         assert result.scalar_one_or_none() is not None
+
+    await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_duplicate_tags_are_saved_once():
+    engine = create_database_engine("sqlite+aiosqlite:///:memory:")
+    await initialize_database(engine)
+    factory = create_session_factory(engine)
+
+    article = Article(id=324)
+    article.tags = [
+        Tag(title_html="Python"),
+        Tag(title_html="Python"),
+    ]
+
+    async with factory() as session:
+        from habrareader.download.database_helpers import save_download
+
+        await save_download(session, article)
+
+    async with factory() as session:
+        result = await session.execute(
+            select(Tag)
+            .join(article_tag_table)
+            .where(article_tag_table.c.article_id == 324)
+        )
+        tags = result.scalars().all()
+        assert len(tags) == 1
+        assert tags[0].title_html == "Python"
 
     await engine.dispose()
