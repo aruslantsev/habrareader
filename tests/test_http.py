@@ -200,6 +200,36 @@ def test_cli_rejects_reversed_range(monkeypatch, capsys):
     assert "--start-id must not exceed --end-id" in capsys.readouterr().err
 
 
+def test_cli_rejects_refresh_and_only_missing(monkeypatch, capsys):
+    from habrareader.download.cli import main
+
+    monkeypatch.setattr(
+        "sys.argv",
+        ["habrareader", "--refresh", "--only-missing"],
+    )
+
+    with pytest.raises(SystemExit) as error:
+        main()
+
+    assert error.value.code == 2
+    assert "mutually exclusive" in capsys.readouterr().err
+
+
+def test_cli_rejects_invalid_published_date(monkeypatch, capsys):
+    from habrareader.download.cli import main
+
+    monkeypatch.setattr(
+        "sys.argv",
+        ["habrareader", "--published-after", "2025-01-01"],
+    )
+
+    with pytest.raises(SystemExit) as error:
+        main()
+
+    assert error.value.code == 2
+    assert "YYYYMMDD" in capsys.readouterr().err
+
+
 @pytest.mark.asyncio
 async def test_rate_limiter_requires_positive_rate():
     with pytest.raises(ValueError):

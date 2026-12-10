@@ -58,14 +58,29 @@ Control HTTP behavior:
     --concurrency 10
 ```
 
+Refresh downloaded articles and download missing IDs:
+
+```bash
+.venv/bin/habrareader --start-id 1 --end-id 100 --refresh
+```
+
+Filter processed articles by UTC publishing date:
+
+```bash
+.venv/bin/habrareader --published-after 20250101 --published-before 20250131
+```
+
 Available options:
 
 - `--start-id`: first article ID; must be positive
 - `--end-id`: final article ID; must be positive
 - `--reverse`: process IDs newest-to-oldest
-- `--only-missing`: process articles whose state is unsuccessful
+- `--only-missing`: download absent articles and articles with an unsuccessful state; successful articles are not updated
 - `--requests-per-second`: shared request rate; must be positive
 - `--concurrency`: maximum concurrent HTTP requests; must be positive
+- `--refresh`: download missing articles and refresh existing articles, statistics, and comments
+- `--published-after`: UTC publishing-date lower bound in `YYYYMMDD` format
+- `--published-before`: UTC publishing-date upper bound in `YYYYMMDD` format
 
 ## Database
 

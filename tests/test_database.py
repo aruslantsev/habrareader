@@ -11,6 +11,9 @@ from habrareader.data.model import (
     Article,
     ArticleComment,
     ArticleState,
+    ArticleRevision,
+    ArticleStatistics,
+    ArticleStatisticsRevision,
     CommentContents,
     Tag,
     article_tag_table,
@@ -201,5 +204,142 @@ async def test_duplicate_tags_are_saved_once():
         tags = result.scalars().all()
         assert len(tags) == 1
         assert tags[0].title_html == "Python"
+
+    await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_unchanged_article_creates_no_duplicate_revision():
+    engine = create_database_engine("sqlite+aiosqlite:///:memory:")
+    await initialize_database(engine)
+    factory = create_session_factory(engine)
+
+    article = Article(
+        id=325,
+        title="Title",
+        text_html="<p>Text</p>",
+    )
+    article.state = ArticleState(
+        id=325,
+        published_at=100,
+        updated_at=100,
+        is_success=True,
+        status="success",
+    )
+
+    async with factory() as session:
+        from habrareader.download.database_helpers import save_download
+
+        await save_download(session, article)
+
+    async with factory() as session:
+        await save_download(session, article)
+
+    async with factory() as session:
+        result = await session.execute(
+            select(ArticleRevision).where(
+                ArticleRevision.article_id == 325
+            )
+        )
+        assert len(result.scalars().all()) == 1
+
+    await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_changed_article_and_statistics_create_revisions():
+    engine = create_database_engine("sqlite+aiosqlite:///:memory:")
+    await initialize_database(engine)
+    factory = create_session_factory(engine)
+
+    article = Article(id=326, title="Old", text_html="<p>Old</p>")
+    article.state = ArticleState(
+        id=326,
+        published_at=100,
+        updated_at=100,
+        is_success=True,
+        status="success",
+    )
+    article.statistics = ArticleStatistics(
+        id=326,
+        num_comments=1,
+        num_readings=10,
+        score=5,
+        votes=7,
+        votes_positive=6,
+        votes_negative=1,
+    )
+
+    async with factory() as session:
+        from habrareader.download.database_helpers import save_download
+
+        await save_download(session, article)
+
+    article.title = "New"
+    article.text_html = "<p>New</p>"
+    assert article.state is not None
+    assert article.statistics is not None
+    article.state.updated_at = 200
+    article.statistics.num_readings = 20
+
+    async with factory() as session:
+        await save_download(session, article)
+
+    async with factory() as session:
+        revisions = await session.execute(
+            select(ArticleRevision).where(ArticleRevision.article_id == 326)
+        )
+        assert len(revisions.scalars().all()) == 2
+
+        statistics = await session.execute(
+            select(ArticleStatisticsRevision).where(
+                ArticleStatisticsRevision.article_id == 326
+            )
+        )
+        assert len(statistics.scalars().all()) == 2
+
+    await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_unavailable_refresh_preserves_article_content():
+    engine = create_database_engine("sqlite+aiosqlite:///:memory:")
+    await initialize_database(engine)
+    factory = create_session_factory(engine)
+
+    article = Article(id=327, title="Kept", text_html="<p>Original</p>")
+    article.state = ArticleState(
+        id=327,
+        published_at=100,
+        updated_at=100,
+        is_success=True,
+        status="success",
+    )
+
+    async with factory() as session:
+        from habrareader.download.database_helpers import save_download
+
+        await save_download(session, article)
+
+    unavailable = Article(id=327)
+    unavailable.state = ArticleState(
+        id=327,
+        published_at=None,
+        updated_at=200,
+        is_success=False,
+        status="hidden",
+    )
+
+    async with factory() as session:
+        await save_download(session, unavailable)
+
+    async with factory() as session:
+        stored = await session.get(Article, 327)
+        state = await session.get(ArticleState, 327)
+        assert stored is not None
+        assert state is not None
+        assert stored.title == "Kept"
+        assert stored.text_html == "<p>Original</p>"
+        assert state.status == "hidden"
 
     await engine.dispose()
