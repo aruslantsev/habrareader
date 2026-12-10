@@ -117,6 +117,16 @@ class Article(Base):
         back_populates="article",
         cascade="all, delete-orphan",
     )
+    revisions: Mapped[list["ArticleRevision"]] = relationship(
+        back_populates="article",
+        cascade="all, delete-orphan",
+    )
+    statistics_revisions: Mapped[list[
+        "ArticleStatisticsRevision"
+    ]] = relationship(
+        back_populates="article",
+        cascade="all, delete-orphan",
+    )
 
 
 class ArticleState(Base):
@@ -129,6 +139,7 @@ class ArticleState(Base):
     published_at: Mapped[Optional[int]]
     updated_at: Mapped[int]
     is_success: Mapped[bool]
+    status: Mapped[str] = mapped_column(default="success")
 
     article: Mapped[Article] = relationship(back_populates="state")
 
@@ -240,4 +251,39 @@ class CommentChild(Base):
 
     comment: Mapped[ArticleComment] = relationship(
         back_populates="children",
+    )
+
+
+class ArticleRevision(Base):
+    __tablename__ = "article_revision"
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    article_id: Mapped[int] = mapped_column(
+        ForeignKey("article.id", ondelete="CASCADE"),
+        index=True,
+    )
+    captured_at: Mapped[int]
+    snapshot: Mapped[str]
+
+    article: Mapped[Article] = relationship(back_populates="revisions")
+
+
+class ArticleStatisticsRevision(Base):
+    __tablename__ = "article_statistics_revision"
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    article_id: Mapped[int] = mapped_column(
+        ForeignKey("article.id", ondelete="CASCADE"),
+        index=True,
+    )
+    captured_at: Mapped[int]
+    num_comments: Mapped[int]
+    num_readings: Mapped[int]
+    score: Mapped[int]
+    votes: Mapped[int]
+    votes_positive: Mapped[int]
+    votes_negative: Mapped[int]
+
+    article: Mapped[Article] = relationship(
+        back_populates="statistics_revisions",
     )

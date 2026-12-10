@@ -28,18 +28,26 @@ async def get_article(id_: int, client: HabrClient) -> Article:
             published_at=None,
             updated_at=downloaded_at,
             is_success=False,
+            status="fetch_failed",
         )
         return article
 
     downloaded_at = int(datetime.datetime.now().timestamp())
 
     if response.status_code != 200:
+        if response.status_code == 410:
+            status = "deleted"
+        elif response.status_code in (403, 404):
+            status = "hidden"
+        else:
+            status = "fetch_failed"
         article = Article(id=id_)
         article.state = ArticleState(
             id=id_,
             published_at=None,
             updated_at=downloaded_at,
             is_success=False,
+            status=status,
         )
         return article
 
@@ -108,6 +116,7 @@ async def get_article(id_: int, client: HabrClient) -> Article:
         published_at=published_at,
         updated_at=downloaded_at,
         is_success=True,
+        status="success",
     )
     article.statistics = ArticleStatistics(
         id=id_,
